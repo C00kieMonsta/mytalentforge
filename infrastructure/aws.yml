@@ -67,7 +67,9 @@ Resources:
                 Resource: !Sub ${ArtifactBucket.Arn}/releases/*
               - Effect: Allow
                 Action: s3:PutObject
-                Resource: !Sub ${ArtifactBucket.Arn}/backups/*
+                Resource:
+                  - !Sub ${ArtifactBucket.Arn}/backups/*
+                  - !Sub ${ArtifactBucket.Arn}/deployments/current.json
               - Effect: Allow
                 Action: bedrock:InvokeModel
                 Resource:
@@ -80,6 +82,44 @@ Resources:
     Type: AWS::IAM::InstanceProfile
     Properties:
       Roles: [!Ref InstanceRole]
+
+  ReleaseCommand:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: !Sub ${AWS::StackName}-InstallRelease
+      DocumentType: Command
+      TargetType: /AWS::EC2::Instance
+      UpdateMethod: NewVersion
+      Content:
+        schemaVersion: "2.2"
+        description: Install a checksummed release from the private TalentForge artifact bucket.
+        parameters:
+          ReleaseId:
+            type: String
+            allowedPattern: '^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{6}$'
+            interpolationType: ENV_VAR
+          Checksum:
+            type: String
+            allowedPattern: '^[a-f0-9]{64}$'
+            interpolationType: ENV_VAR
+        mainSteps:
+          - name: InstallRelease
+            action: aws:runShellScript
+            inputs:
+              timeoutSeconds: "600"
+              runCommand:
+                - !Sub |
+                    set -eu
+                    cloud-init status --wait
+                    test -f /opt/talentforge/host-ready
+                    archive=$(mktemp)
+                    trap 'rm -f "$archive"' EXIT
+                    dir="/opt/talentforge/releases/$SSM_ReleaseId"
+                    aws s3 cp "s3://${ArtifactBucket}/releases/$SSM_ReleaseId.tgz" "$archive" --region "${AWS::Region}" --only-show-errors
+                    printf '%s  %s\n' "$SSM_Checksum" "$archive" | sha256sum --check
+                    install -d -m 755 "$dir"
+                    tar --warning=no-unknown-keyword -xzf "$archive" -C "$dir"
+                    bash "$dir/deployment/install-release.sh" "$dir"
 
   WebIngress:
     Type: AWS::EC2::SecurityGroup
@@ -237,6 +277,8 @@ Outputs:
     Value: !Ref Server
   ArtifactBucket:
     Value: !Ref ArtifactBucket
+  ReleaseDocument:
+    Value: !Ref ReleaseCommand
   UserPoolId:
     Value: !Ref UserPool
   UserPoolClientId:

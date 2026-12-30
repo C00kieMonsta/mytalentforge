@@ -46,6 +46,14 @@ AWS_PROFILE=talentforge AWS_REGION=us-east-2 bash infrastructure/deploy-aws.sh
 
 Point the GoDaddy A records for `@`, `app`, and `api` to the stack’s `PublicIp` output. The existing `www` CNAME can point to the apex. Caddy issues TLS certificates after DNS resolves to the instance. Verify the landing page, `https://app.mytalentforge.ai/`, and `https://api.mytalentforge.ai/health`.
 
+### Automatic releases
+
+[Deploy TalentForge](.github/workflows/deploy.yml) runs on pushes to `main` and supports manual runs from the Actions tab. It compares each app’s inputs with the manifest from the last successful release. Changes to `apps/web`, `apps/backend`, and `apps/landing` affect their own apps. Changes to a shared package affect its consumers. The pnpm lockfile and shared deployment files can affect all three. Docs-only pushes skip deployment once the baseline is set.
+
+The [GitHub IAM template](infrastructure/github-actions.yml) restricts OIDC authentication to this repository’s `main` branch. Set the repository variable `TALENTFORGE_DEPLOY_ROLE_ARN` to its `DeployRoleArn` output. The role can upload app artifacts and request installation on the TalentForge instance. AWS infrastructure updates use the separate CloudFormation deployment.
+
+Run `bash infrastructure/deploy-aws.sh --plan` to list affected apps or `bash infrastructure/deploy-aws.sh --changed` to deploy them locally. Frontend-only releases reuse the live backend. The instance records each app’s fingerprint after its health checks pass.
+
 ## Stripe
 
 The server enforces one free analysis and gates both counteroffer drafts on an active Lite subscription. For live billing, configure a recurring USD $29/month Stripe Price and enable the Stripe customer portal.

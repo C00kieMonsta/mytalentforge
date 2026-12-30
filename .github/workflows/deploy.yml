@@ -1,0 +1,71 @@
+name: Deploy TalentForge
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: talentforge-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy changed apps
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      AWS_REGION: us-east-2
+      DEPLOY_BEFORE_SHA: ${{ github.event.before }}
+    steps:
+      - name: Check out the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Authenticate to AWS
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.TALENTFORGE_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: talentforge-${{ github.run_id }}
+
+      - name: Check deployed fingerprints
+        id: plan
+        run: |
+          apps=$(bash infrastructure/deploy-aws.sh --plan)
+          printf 'apps=%s\n' "$apps" >> "$GITHUB_OUTPUT"
+          if [ -n "$apps" ]; then
+            printf 'Affected apps: %s\n' "$apps" >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf 'No app changes. Nothing to deploy.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Set up pnpm
+        if: steps.plan.outputs.apps != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Install dependencies
+        if: steps.plan.outputs.apps != ''
+        run: pnpm install --frozen-lockfile
+
+      - name: Check release planning
+        if: steps.plan.outputs.apps != ''
+        run: node --test infrastructure/release-plan.test.mjs
+
+      - name: Build and deploy affected apps
+        if: steps.plan.outputs.apps != ''
+        run: bash infrastructure/deploy-aws.sh --changed

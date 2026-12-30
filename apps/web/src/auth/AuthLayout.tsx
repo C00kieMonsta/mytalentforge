@@ -21,7 +21,7 @@ export function AuthLayout({ title, description, children }: {
       <aside className="auth-aside">
         <div className="auth-aside-copy">
           <h2>Review a brand offer before you reply.</h2>
-          <p>Review the offer, check your rate, and draft a counteroffer with TalentForge.</p>
+          <p>Compare the brand’s offer with your rate and draft a counteroffer.</p>
         </div>
         <div className="auth-illustration" aria-hidden="true">
           <div className="auth-paper">
