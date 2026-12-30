@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clipboard, FileText, LockKeyhole, Plus, ScanLine, ShieldAlert, Sparkles, TrendingUp } from "lucide-react";
-import { askFor, draftReply, fairness, money, statusLabels } from "@talentforge/domain";
-import { riskLabels, statuses, type Deal, type DealStatus, type DraftKind } from "@talentforge/types";
+import { askFor, fairness, money, statusLabels } from "@talentforge/domain";
+import type { Deal, DealStatus, DraftKind } from "@talentforge/types";
+import { riskLabels, statuses } from "@talentforge/types/constants";
 import { FairnessMeter } from "@talentforge/ui";
 import { Link, useParams } from "react-router-dom";
 import { api, dealKey, workspaceKey } from "../services/api";
 import { BackLink, Busy, Notice, PageTitle, shortDate, StatusPill, useWorkspace } from "../components/common";
 
-export function DealInsights({ deal }: { deal: Deal }) {
+function DealInsights({ deal }: { deal: Deal }) {
   const result = fairness(deal);
   const gap = deal.offer?.currency === "USD" ? deal.estimateCents - deal.offer.amountCents : null;
   return <div className="insight-stack">
@@ -34,16 +35,17 @@ export function DealInsights({ deal }: { deal: Deal }) {
   </div>;
 }
 
-export function DraftPreview({ deal, load, unlocked, demo = false }: {
-  deal: Deal;
-  load: (kind: DraftKind, signal?: AbortSignal) => Promise<{ text: string }>;
-  unlocked: boolean;
-  demo?: boolean;
-}) {
+function DraftPreview({ deal }: { deal: Deal }) {
+  const { workspace, session } = useWorkspace();
+  const unlocked = workspace.billing.plan === "lite";
   const [kind, setKind] = useState<DraftKind>("standard");
   const [copied, setCopied] = useState<DraftKind>();
   const [copyError, setCopyError] = useState<Error>();
-  const query = useQuery({ queryKey: ["draft", demo ? "demo" : "creator", deal.id, kind], queryFn: ({ signal }) => load(kind, signal), enabled: unlocked });
+  const query = useQuery({
+    queryKey: ["draft", session.uid, deal.id, kind],
+    queryFn: ({ signal }) => api(session).draft(deal.id, kind, signal),
+    enabled: unlocked,
+  });
   async function copy() {
     if (!query.data) return;
     try {
@@ -106,11 +108,14 @@ function Outcome({ deal }: { deal: Deal }) {
   return <section className="panel detail-panel outcome-panel">
     <h2>Deal status</h2>
     <form className="form-stack" onSubmit={(event) => void save(event)}>
-      <label>Status<select value={status} disabled={pending} onChange={(event) => { setStatus(event.target.value as DealStatus); setSaved(false); }}>
-        {statuses.map((item) => <option value={item} key={item}>{statusLabels[item]}</option>)}</select></label>
+      <div className="form-field"><label htmlFor="deal-status">Status</label>
+        <select id="deal-status" value={status} disabled={pending} onChange={(event) => { setStatus(event.target.value as DealStatus); setSaved(false); }}>
+          {statuses.map((item) => <option value={item} key={item}>{statusLabels[item]}</option>)}
+        </select>
+      </div>
       {status === "won" && <label>Agreed amount in USD<input type="number" step=".01" min=".01" max="1000000" required
         value={amount} disabled={pending} onChange={(event) => { setAmount(event.target.value); setSaved(false); }} /></label>}
-      {error && <Notice error={error} />}{saved && <Notice>Deal status saved.</Notice>}
+      {error != null && <Notice error={error} />}{saved && <Notice>Deal status saved.</Notice>}
       <button className="button secondary" disabled={pending}>{pending ? "Saving…" : "Save status"}</button>
     </form>
   </section>;
@@ -118,7 +123,7 @@ function Outcome({ deal }: { deal: Deal }) {
 
 export function DealPage() {
   const { id = "" } = useParams();
-  const { workspace, session } = useWorkspace();
+  const { session } = useWorkspace();
   const query = useQuery({ queryKey: dealKey(session.uid, id), queryFn: ({ signal }) => api(session).deal(id, signal) });
   if (query.isLoading) return <Busy label="Loading deal…" />;
   if (!query.data) return <><BackLink to="/deals">Negotiation Desk</BackLink><Notice error={query.error ?? new Error("Deal not found.")} /></>;
@@ -131,22 +136,10 @@ export function DealPage() {
     <div className="detail-grid">
       <DealInsights deal={deal} />
       <div className="insight-stack">
-        <DraftPreview key={deal.id} deal={deal} unlocked={workspace.billing.plan === "lite"}
-          load={(kind, signal) => api(session).draft(deal.id, kind, signal)} />
+        <DraftPreview key={deal.id} deal={deal} />
         <Outcome key={deal.id} deal={deal} />
         {deal.brandId && <Link className="button secondary" to={`/brands/${deal.brandId}`}><Plus size={16} /> Open in Brand Vault</Link>}
       </div>
     </div>
-  </>;
-}
-
-export function DemoDealView({ deal }: { deal: Deal }) {
-  return <>
-    <BackLink to="/demo">Demo dashboard</BackLink>
-    <PageTitle title={deal.brandName ?? "Sample brand"} description="Sample negotiation · Explore the analysis and reply drafts.">
-      <Link className="button" to="/sign-up">Try it with your own offer</Link>
-    </PageTitle>
-    <div className="detail-grid"><DealInsights deal={deal} /><DraftPreview key={deal.id} deal={deal} unlocked demo
-      load={(kind) => Promise.resolve({ text: draftReply(deal, kind, "Mia") })} /></div>
   </>;
 }

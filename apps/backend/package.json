@@ -2,6 +2,7 @@
   "name": "@talentforge/backend",
   "private": true,
   "type": "module",
+  "files": ["dist"],
   "scripts": {
     "dev": "nest start --watch",
     "build": "tsc -p tsconfig.json",

@@ -7,7 +7,7 @@ import { Brand } from "@talentforge/ui";
 import type { Workspace } from "@talentforge/types";
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from "react-router-dom";
 import { homeUrl } from "../config";
-import { signOut, useSession } from "../auth/session";
+import { useAuth } from "../auth/session";
 import { api, workspaceKey } from "../services/api";
 import { Busy, Modal, Notice } from "./common";
 import { IntakeDialog } from "./IntakeDialog";
@@ -21,22 +21,17 @@ const settingsItems = [
   { to: "/profile", label: "Creator profile", icon: Settings2 },
   { to: "/billing", label: "Billing", icon: CreditCard },
 ];
-const demoItems = [
-  { to: "/demo", label: "Dashboard", icon: LayoutGrid },
-  { to: "/demo/deals/solstice-example", label: "Sample analysis", icon: Zap },
-];
-
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "TF";
 }
 
 function NavItems({ items, select }: { items: typeof workspaceItems; select: () => void }) {
   return items.map(({ to, label, icon: Icon }) =>
-    <NavLink key={to} to={to} end={to === "/" || to === "/demo"} onClick={select}><Icon size={18} />{label}</NavLink>);
+    <NavLink key={to} to={to} end={to === "/"} onClick={select}><Icon size={18} />{label}</NavLink>);
 }
 
-export function Shell({ workspace, children, demo = false, onLogout }: {
-  workspace: Workspace; children: ReactNode; demo?: boolean; onLogout?: () => Promise<void>;
+function Shell({ workspace, children, onLogout }: {
+  workspace: Workspace; children: ReactNode; onLogout: () => Promise<void>;
 }) {
   const [navOpen, setNavOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -57,15 +52,14 @@ export function Shell({ workspace, children, demo = false, onLogout }: {
   }, []);
 
   const name = workspace.profile.name;
-  const section = demo ? (location.pathname === "/demo" ? "Dashboard" : "Sample analysis")
-    : [...workspaceItems, ...settingsItems].find((item) => item.to !== "/" && location.pathname.startsWith(item.to))?.label ?? "Dashboard";
+  const section = [...workspaceItems, ...settingsItems].find((item) => item.to !== "/" && location.pathname.startsWith(item.to))?.label ?? "Dashboard";
   const matches = query.trim().toLowerCase();
   const matchingDeals = workspace.deals.filter((deal) => (deal.brandName ?? "Unnamed brand").toLowerCase().includes(matches)).slice(0, 5);
-  const matchingBrands = demo ? [] : workspace.brands.filter((brand) => brand.name.toLowerCase().includes(matches)).slice(0, 4);
+  const matchingBrands = workspace.brands.filter((brand) => brand.name.toLowerCase().includes(matches)).slice(0, 4);
 
   async function logout() {
     try {
-      await onLogout?.();
+      await onLogout();
     } catch (error) {
       setSignOutError(error);
     }
@@ -75,22 +69,22 @@ export function Shell({ workspace, children, demo = false, onLogout }: {
     <aside id="workspace-nav" className={`sidebar ${navOpen ? "nav-open" : ""}`}>
       <Brand href={homeUrl} />
       <nav className="sidebar-nav" aria-label="Workspace navigation">
-        <p>{demo ? "Demo workspace" : "Workspace"}</p>
-        <NavItems items={demo ? demoItems : workspaceItems} select={() => setNavOpen(false)} />
-        {!demo && <div className="sidebar-settings"><p>Settings</p><NavItems items={settingsItems} select={() => setNavOpen(false)} /></div>}
+        <p>Workspace</p>
+        <NavItems items={workspaceItems} select={() => setNavOpen(false)} />
+        <div className="sidebar-settings"><p>Settings</p><NavItems items={settingsItems} select={() => setNavOpen(false)} /></div>
       </nav>
       <div className="sidebar-bottom">
-        {demo || workspace.billing.plan === "free" ? <div className="sidebar-plan">
+        {workspace.billing.plan === "free" && <div className="sidebar-plan">
           <span className="plan-icon"><Sparkles size={16} /></span>
-          <strong>{demo ? "Make it your workspace" : "TalentForge Lite"}</strong>
-          <p>{demo ? "Analyze your own offer with a free account." : "Get more analyses and both reply drafts."}</p>
-          <Link to={demo ? "/sign-up" : "/billing"}>{demo ? "Create an account" : "View plan"} <ArrowRight size={14} /></Link>
-        </div> : null}
-        {signOutError && <Notice error={signOutError} />}
+          <strong>TalentForge Lite</strong>
+          <p>Get more analyses and both reply drafts.</p>
+          <Link to="/billing">View plan <ArrowRight size={14} /></Link>
+        </div>}
+        {signOutError != null && <Notice error={signOutError} />}
         <div className="account-row">
           <span className="avatar">{initials(name)}</span>
-          <div><strong>{name}</strong><small>{demo ? "Sample account" : "Creator workspace"}</small></div>
-          {!demo && <button className="icon-button" type="button" onClick={() => void logout()} aria-label="Sign out" title="Sign out"><LogOut size={17} /></button>}
+          <div><strong>{name}</strong><small>Creator workspace</small></div>
+          <button className="icon-button" type="button" onClick={() => void logout()} aria-label="Sign out" title="Sign out"><LogOut size={17} /></button>
         </div>
       </div>
     </aside>
@@ -99,7 +93,7 @@ export function Shell({ workspace, children, demo = false, onLogout }: {
         <div className="app-crumb">
           <button className="icon-button mobile-menu" type="button" aria-controls="workspace-nav" aria-expanded={navOpen}
             aria-label={navOpen ? "Close navigation" : "Open navigation"} onClick={() => setNavOpen(!navOpen)}>{navOpen ? <X size={21} /> : <Menu size={21} />}</button>
-          <span>{demo ? "Demo" : "Workspace"}</span><span aria-hidden="true">/</span><strong>{section}</strong>
+          <span>Workspace</span><span aria-hidden="true">/</span><strong>{section}</strong>
         </div>
         <button className="search-trigger" type="button" onClick={() => setSearchOpen(true)} aria-label="Search deals and brands">
           <Search size={17} /><span>Search deals and brands</span><kbd>⌘ K</kbd>
@@ -113,7 +107,7 @@ export function Shell({ workspace, children, demo = false, onLogout }: {
       <label className="search-field"><Search size={19} /><input autoFocus aria-label="Search workspace" placeholder="Search deals and brands…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       <div className="search-results">
         {!matchingDeals.length && !matchingBrands.length ? <p>{matches ? "No matches found." : "No saved deals or brands yet."}</p> : null}
-        {matchingDeals.map((deal) => <Link key={deal.id} to={`${demo ? "/demo" : ""}/deals/${deal.id}`} onClick={() => { setSearchOpen(false); setQuery(""); }}><Zap size={16} /> {deal.brandName || "Unnamed brand"} <small>Deal</small></Link>)}
+        {matchingDeals.map((deal) => <Link key={deal.id} to={`/deals/${deal.id}`} onClick={() => { setSearchOpen(false); setQuery(""); }}><Zap size={16} /> {deal.brandName || "Unnamed brand"} <small>Deal</small></Link>)}
         {matchingBrands.map((brand) => <Link key={brand.id} to={`/brands/${brand.id}`} onClick={() => { setSearchOpen(false); setQuery(""); }}><Archive size={16} /> {brand.name} <small>Brand</small></Link>)}
       </div>
     </Modal>
@@ -121,7 +115,7 @@ export function Shell({ workspace, children, demo = false, onLogout }: {
 }
 
 export function WorkspaceFrame() {
-  const session = useSession();
+  const { session, signOut } = useAuth();
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
   const result = useQuery({
@@ -133,7 +127,6 @@ export function WorkspaceFrame() {
   if (!result.data) return <div className="load-error">
     <Brand href={homeUrl} /><Notice error={result.error ?? new Error("Could not load your workspace.")} />
     <button className="button" onClick={() => void result.refetch()}>Try again</button>
-    <Link className="button secondary" to="/demo">Explore the demo</Link>
   </div>;
   const workspace = result.data;
   return <Shell workspace={workspace} onLogout={async () => {

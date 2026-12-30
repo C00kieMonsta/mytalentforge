@@ -1,0 +1,63 @@
+(static) {
+	encode zstd gzip
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; connect-src 'self' https://api.__HOSTNAME__ __COGNITO_API__ __AUTH_DOMAIN__; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+	}
+	@assets path /assets/*
+	handle @assets {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+}
+
+(landing) {
+	root * /opt/talentforge/current/site/landing
+	import static
+	handle {
+		header Cache-Control "no-cache"
+		file_server
+	}
+}
+
+(workspace) {
+	root * /opt/talentforge/current/site/web
+	import static
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+__HOSTNAME__ {
+	@legacy path /app /app/*
+	redir @legacy https://app.__HOSTNAME__/ 308
+	import landing
+}
+
+www.__HOSTNAME__ {
+	redir https://__HOSTNAME__{uri} 308
+}
+
+app.__HOSTNAME__ {
+	import workspace
+}
+
+api.__HOSTNAME__ {
+	header -Server
+	reverse_proxy 127.0.0.1:3001
+}
+
+http://127.0.0.1:8088 {
+	bind 127.0.0.1
+	import landing
+}
+
+http://127.0.0.1:8089 {
+	bind 127.0.0.1
+	import workspace
+}

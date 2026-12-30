@@ -1,41 +1,25 @@
+import { fetchAuthSession, signOut as cognitoSignOut } from "aws-amplify/auth";
 import { initializeApp } from "firebase/app";
 import {
   connectAuthEmulator, getAuth, onIdTokenChanged, signOut as firebaseSignOut, type User,
 } from "firebase/auth";
-import { UserManager, type User as OidcUser } from "oidc-client-ts";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-
-const issuer = import.meta.env.VITE_COGNITO_ISSUER;
-const clientId = import.meta.env.VITE_COGNITO_CLIENT_ID;
-const hostedDomain = import.meta.env.VITE_COGNITO_DOMAIN;
-const browserBase = `${window.location.origin}${import.meta.env.BASE_URL}`;
-export const cognito = issuer && clientId && hostedDomain ? new UserManager({
-  authority: issuer,
-  client_id: clientId,
-  redirect_uri: `${browserBase}auth/callback`,
-  response_type: "code",
-  scope: "openid email profile",
-  loadUserInfo: false,
-  automaticSilentRenew: true,
-  metadata: {
-    issuer,
-    authorization_endpoint: `${hostedDomain}/oauth2/authorize`,
-    token_endpoint: `${hostedDomain}/oauth2/token`,
-    jwks_uri: `${issuer}/.well-known/jwks.json`,
-  },
-}) : null;
+import type { User as OidcUser } from "oidc-client-ts";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { hostedCognito, hostedLogoutUrl, usesCognito } from "./cognito";
 
 const emulator = import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL;
 const loopback = ["localhost", "127.0.0.1"].includes(window.location.hostname);
 const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
 const apiKey = import.meta.env.VITE_FIREBASE_API_KEY;
-export const firebase = !cognito && projectId && apiKey && (!emulator || loopback)
+
+export const firebase = !usesCognito && projectId && apiKey && (!emulator || loopback)
   ? getAuth(initializeApp({ projectId, apiKey }))
   : null;
 if (firebase && emulator) connectAuthEmulator(firebase, emulator, { disableWarnings: true });
 export const usingEmulator = Boolean(firebase && emulator);
 
 export type Session = {
+  source: "cognito" | "firebase" | "hosted";
   uid: string;
   email: string;
   verified: boolean;
@@ -43,10 +27,17 @@ export type Session = {
   getToken: () => Promise<string>;
 };
 
-const AuthContext = createContext<Session | null | undefined>(undefined);
+type AuthContextValue = {
+  session: Session | null | undefined;
+  refreshSession: () => Promise<Session | null>;
+  signOut: () => Promise<void>;
+};
+
+const AuthContext = createContext<AuthContextValue | null>(null);
 
 function fromFirebase(user: User | null): Session | null {
   return user && {
+    source: "firebase",
     uid: user.uid,
     email: user.email ?? "",
     verified: usingEmulator || user.emailVerified,
@@ -55,54 +46,87 @@ function fromFirebase(user: User | null): Session | null {
   };
 }
 
-function fromCognito(user: OidcUser | null): Session | null {
-  return user && {
+async function currentHostedUser() {
+  const user = await hostedCognito?.getUser();
+  if (!user?.expired) return user;
+  return user.refresh_token ? hostedCognito?.signinSilent() : null;
+}
+
+function fromHosted(user: OidcUser): Session {
+  return {
+    source: "hosted",
     uid: user.profile.sub,
     email: user.profile.email ?? "",
     verified: user.profile.email_verified === true,
     getToken: async () => {
-      const current = await cognito?.getUser();
-      const session = current?.expired ? await cognito?.signinSilent() : current;
-      if (!session?.id_token) throw new Error("Your session expired. Sign in again.");
-      return session.id_token;
+      const current = await currentHostedUser();
+      if (!current?.id_token) throw new Error("Your session expired. Sign in again.");
+      return current.id_token;
     },
   };
+}
+
+async function readSession(): Promise<Session | null> {
+  if (firebase) return fromFirebase(firebase.currentUser);
+  if (usesCognito) {
+    const { tokens } = await fetchAuthSession();
+    const claims = tokens?.idToken?.payload;
+    if (typeof claims?.sub === "string" && typeof claims.email === "string") {
+      return {
+        source: "cognito",
+        uid: claims.sub,
+        email: claims.email,
+        verified: claims.email_verified === true,
+        getToken: async () => {
+          const { tokens: current } = await fetchAuthSession();
+          if (!current?.idToken) throw new Error("Your session expired. Sign in again.");
+          return current.idToken.toString();
+        },
+      };
+    }
+  }
+
+  const hosted = await currentHostedUser();
+  return hosted ? fromHosted(hosted) : null;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>();
 
-  useEffect(() => {
-    if (firebase) return onIdTokenChanged(firebase, (user) => setSession(fromFirebase(user)));
-    if (!cognito) {
-      setSession(null);
-      return;
-    }
-    const manager = cognito;
-    let active = true;
-    const loaded = manager.events.addUserLoaded((user) => setSession(fromCognito(user)));
-    const unloaded = manager.events.addUserUnloaded(() => setSession(null));
-    void manager.getUser().then(async (user) => {
-      const current = user?.expired ? await manager.signinSilent() : user;
-      if (active) setSession(fromCognito(current));
-    }).catch(() => {
-      if (active) setSession(null);
-    });
-    return () => { active = false; loaded(); unloaded(); };
+  const refreshSession = useCallback(async () => {
+    const next = await readSession();
+    setSession(next);
+    return next;
   }, []);
 
-  return <AuthContext.Provider value={session}>{children}</AuthContext.Provider>;
-}
+  useEffect(() => {
+    if (firebase) return onIdTokenChanged(firebase, (user) => setSession(fromFirebase(user)));
+    let active = true;
+    void readSession().then(
+      (initial) => { if (active) setSession((current) => current === undefined ? initial : current); },
+      () => { if (active) setSession((current) => current === undefined ? null : current); },
+    );
+    return () => { active = false; };
+  }, []);
 
-export function useSession() {
-  return useContext(AuthContext);
-}
-
-export async function signOut() {
-  if (firebase) await firebaseSignOut(firebase);
-  if (cognito) {
-    await cognito.removeUser();
-    const params = new URLSearchParams({ client_id: clientId, logout_uri: `${browserBase}sign-in` });
-    window.location.assign(`${hostedDomain}/logout?${params}`);
+  async function signOut() {
+    if (firebase) {
+      await firebaseSignOut(firebase);
+    } else {
+      if (usesCognito) await cognitoSignOut();
+      await hostedCognito?.removeUser();
+      if (session?.source === "hosted" && hostedLogoutUrl) window.location.assign(hostedLogoutUrl);
+    }
+    setSession(null);
   }
+
+  return <AuthContext.Provider value={{ session, refreshSession, signOut }}>
+    {children}
+  </AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const auth = useContext(AuthContext);
+  if (!auth) throw new Error("AuthProvider is required.");
+  return auth;
 }

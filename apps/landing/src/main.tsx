@@ -9,10 +9,9 @@ import { Brand, FairnessMeter } from "@talentforge/ui";
 import "@talentforge/ui/styles";
 import "./landing.css";
 
-const app = (import.meta.env.VITE_WEB_URL || (import.meta.env.DEV ? "http://localhost:3000/app" : "/app"))
+const app = (import.meta.env.VITE_WEB_URL || (import.meta.env.DEV ? "http://localhost:3000" : "https://app.mytalentforge.ai"))
   .replace(/\/$/, "");
 const signUp = `${app}/sign-up`;
-const demo = `${app}/demo`;
 const steps = [
   { icon: ClipboardPaste, title: "Paste the offer", description: "Drop in a brand email or DM. TalentForge pulls out the budget and deliverables." },
   { icon: ScanLine, title: "Review the deal", description: "Compare the offer with a rate based on your profile and review terms like paid usage and exclusivity." },
@@ -29,7 +28,7 @@ function OfferPreview() {
       <div className="offer-preview">
         <div className="preview-top">
           <div className="preview-title"><span className="preview-icon"><ScanLine size={18} /></span> Offer analysis</div>
-          <span className="example-label">Sample deal</span>
+          <span className="example-label">Illustrative offer</span>
         </div>
         <div className="preview-brand">
           <span className="preview-monogram">S</span>
@@ -67,7 +66,7 @@ function Landing() {
             <p className="hero-context"><span /> Sponsorships for independent creators</p>
             <h1 id="headline">Know what to<br className="hero-break" /> ask for.</h1>
             <p className="hero-description">Paste a brand offer. Get a rate estimate, spot important terms, and draft a reply you can send yourself.</p>
-            <div className="hero-actions"><a className="button large" href={signUp}>Analyze my first deal <ArrowRight size={18} /></a><a className="button secondary large" href={demo}>Explore the demo</a></div>
+            <div className="hero-actions"><a className="button large" href={signUp}>Analyze my first deal <ArrowRight size={18} /></a><a className="button secondary large" href="#how">How it works</a></div>
             <span className="hero-note"><Check size={16} /> One free analysis. No card needed.</span>
           </div>
           <OfferPreview />
@@ -75,7 +74,7 @@ function Landing() {
 
         <section className="how" id="how">
           <div className="site-width">
-            <div className="section-lead"><h2>From brand email to counteroffer</h2><a href={demo} className="text-link">Walk through a deal <ArrowRight size={16} /></a></div>
+            <div className="section-lead"><h2>From brand email to counteroffer</h2></div>
             <div className="steps">
               {steps.map(({ icon: Icon, title, description }, index) => (
                 <article className="step" key={title}>
@@ -91,7 +90,7 @@ function Landing() {
         <section className="site-width pricing" id="pricing">
           <div>
             <h2>Try it on your next offer.</h2>
-            <p>Your first analysis is free. Upgrade to Lite for more analyses, counteroffer drafts, and your Brand Vault in one workspace.</p>
+            <p>Your first analysis is free. Lite adds more analyses and two counteroffer drafts for each deal.</p>
             <a className="text-link" href="#questions">Common questions <ArrowDown size={16} /></a>
           </div>
           <article className="price-card">

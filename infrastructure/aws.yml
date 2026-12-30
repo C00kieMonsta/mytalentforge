@@ -217,11 +217,11 @@ Resources:
       AllowedOAuthFlows: [code]
       AllowedOAuthScopes: [openid, email, profile]
       SupportedIdentityProviders: [COGNITO]
-      CallbackURLs: [!Sub "https://${Hostname}/app/auth/callback"]
-      LogoutURLs: [!Sub "https://${Hostname}/app/sign-in"]
+      CallbackURLs: [!Sub "https://app.${Hostname}/auth/callback"]
+      LogoutURLs: [!Sub "https://app.${Hostname}/sign-in"]
       PreventUserExistenceErrors: ENABLED
       EnableTokenRevocation: true
-      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
 
   UserPoolDomain:
     Type: AWS::Cognito::UserPoolDomain

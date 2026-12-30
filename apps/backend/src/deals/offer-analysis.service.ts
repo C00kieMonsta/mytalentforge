@@ -38,7 +38,7 @@ export class OfferAnalysisService {
           tools: [{ toolSpec: {
             name: toolName,
             description: "Return the structured sponsorship offer extracted from the message.",
-            inputSchema: { json: jsonSchema as ToolInputSchema["json"] },
+            inputSchema: { json: jsonSchema as NonNullable<ToolInputSchema["json"]> },
           } }],
           toolChoice: { any: {} },
         },

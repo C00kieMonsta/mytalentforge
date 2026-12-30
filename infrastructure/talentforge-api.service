@@ -1,0 +1,23 @@
+[Unit]
+Description=TalentForge API
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+User=talentforge
+Group=talentforge
+WorkingDirectory=/opt/talentforge/current/backend
+EnvironmentFile=/opt/talentforge/current/deployment/runtime.env
+EnvironmentFile=-/etc/talentforge/stripe.env
+ExecStart=/usr/local/bin/node --max-old-space-size=320 dist/main.js
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

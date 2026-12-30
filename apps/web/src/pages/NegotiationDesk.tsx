@@ -2,7 +2,8 @@ import { useState } from "react";
 import { ArrowRight, ClipboardList, Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { fairness, money, statusLabels } from "@talentforge/domain";
-import { statuses, type DealStatus } from "@talentforge/types";
+import type { DealStatus } from "@talentforge/types";
+import { statuses } from "@talentforge/types/constants";
 import { AnalyzeLink, EmptyState, PageTitle, shortDate, StatusPill, useWorkspace } from "../components/common";
 
 export function NegotiationDesk() {

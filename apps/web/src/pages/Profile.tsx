@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BadgeDollarSign } from "lucide-react";
 import { baselineRate, money } from "@talentforge/domain";
-import { platforms, type ProfileInput, type Workspace } from "@talentforge/types";
+import type { ProfileInput, Workspace } from "@talentforge/types";
+import { platforms } from "@talentforge/types/constants";
 import { api, workspaceKey } from "../services/api";
 import { Notice, PageTitle, useWorkspace } from "../components/common";
 
@@ -67,7 +68,7 @@ export function ProfilePage() {
             <input type="range" min="0" max="100" value={profile.strategy} onChange={(event) => change({ strategy: Number(event.target.value) })} />
           </label>
           <div className="slider-legend"><span>Growth</span><span>Premium</span></div>
-          {error && <Notice error={error} />}{saved && <Notice>Profile saved.</Notice>}
+          {error != null && <Notice error={error} />}{saved && <Notice>Profile saved.</Notice>}
           <button type="submit" className="button" disabled={pending}>{pending ? "Saving…" : "Save profile"}</button>
         </form>
       </section>

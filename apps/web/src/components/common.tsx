@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowLeft, ArrowUpRight, CircleAlert, LoaderCircle, Sparkles, X, Zap } from "lucide-react";
+import { ArrowLeft, CircleAlert, LoaderCircle, Sparkles, X, Zap } from "lucide-react";
 import type { DealStatus, Workspace } from "@talentforge/types";
 import { statusLabels } from "@talentforge/domain";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
@@ -64,10 +64,6 @@ export function Modal({ open, onOpenChange, title, description, children, classN
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;
-}
-
-export function ExternalAction({ to, children }: { to: string; children: ReactNode }) {
-  return <Link className="button secondary" to={to}>{children}<ArrowUpRight size={16} /></Link>;
 }
 
 export function shortDate(value: string) {

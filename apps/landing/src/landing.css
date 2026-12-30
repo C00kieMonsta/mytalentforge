@@ -16,7 +16,7 @@ html { scroll-behavior: smooth; }
 }
 .hero-context { display: flex; align-items: center; gap: .6rem; color: var(--violet); font-size: .83rem; font-weight: 760; }
 .hero-context span { width: 7px; height: 7px; border-radius: 50%; background: #a780e9; box-shadow: 0 0 0 4px #f0e6fc; }
-.hero h1 { font-size: clamp(3.35rem, 5.38vw, 5.25rem); letter-spacing: -.088em; line-height: .995; font-weight: 840; margin: 1.12rem 0 1.28rem; }
+.hero h1 { font-size: clamp(3.35rem, 5.38vw, 5.25rem); letter-spacing: -.075em; line-height: .995; font-weight: 840; margin: 1.12rem 0 1.28rem; }
 .hero-description { color: var(--muted); font-size: clamp(1.02rem, 1.44vw, 1.23rem); max-width: 28rem; line-height: 1.6; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1.7rem; }
 .hero-note { display: flex; align-items: center; gap: .41rem; color: var(--muted); font-size: .82rem; margin-top: .9rem; }

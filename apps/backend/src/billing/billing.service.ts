@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import { profiles } from "@talentforge/db";
 import type { Plan } from "@talentforge/types";
+import { planPriceUsd } from "@talentforge/types/constants";
 import { eq } from "drizzle-orm";
 import Stripe from "stripe";
 import type { Creator } from "../auth/auth.js";
@@ -104,12 +105,18 @@ export class BillingService {
           if (session.status === "open" && session.url) return { url: session.url };
         }
 
+        const configuredPrice = await stripe.prices.retrieve(price);
+        if (!configuredPrice.active || configuredPrice.currency !== "usd" ||
+          configuredPrice.unit_amount !== planPriceUsd * 100 || configuredPrice.recurring?.interval !== "month" ||
+          configuredPrice.recurring.interval_count !== 1) {
+          throw new ServiceUnavailableException("The Lite plan price is unavailable.");
+        }
         const checkout = await stripe.checkout.sessions.create({
           customer,
           mode: "subscription",
           line_items: [{ price, quantity: 1 }],
-          success_url: `${this.config.appOrigin}/app/billing?checkout=success`,
-          cancel_url: `${this.config.appOrigin}/app/billing?checkout=canceled`,
+          success_url: `${this.config.appOrigin}/billing?checkout=success`,
+          cancel_url: `${this.config.appOrigin}/billing?checkout=canceled`,
         }, { idempotencyKey: `talentforge-checkout-${customer}-${previous ?? "first"}` });
         if (!checkout.url) throw new Error("Missing checkout URL");
         await tx.update(profiles).set({ stripeCheckoutSessionId: checkout.id }).where(eq(profiles.userId, creator.uid));
@@ -127,7 +134,7 @@ export class BillingService {
   private async portalSession(customer: string) {
     const session = await this.stripe().billingPortal.sessions.create({
       customer,
-      return_url: `${this.config.appOrigin}/app/billing`,
+      return_url: `${this.config.appOrigin}/billing`,
     });
     return { url: session.url };
   }

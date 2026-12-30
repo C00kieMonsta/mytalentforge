@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileText, LoaderCircle, LockKeyhole, Zap } from "lucide-react";
-import { sampleEmail } from "@talentforge/domain";
-import { channels, type DealInput, type Workspace } from "@talentforge/types";
+import { LoaderCircle, LockKeyhole, Zap } from "lucide-react";
+import type { DealInput, Workspace } from "@talentforge/types";
+import { channels } from "@talentforge/types/constants";
 import { Link, useNavigate } from "react-router-dom";
 import type { Session } from "../auth/session";
 import { api, ApiError, dealKey, workspaceKey } from "../services/api";
@@ -79,9 +79,6 @@ export function IntakeDialog({ open, onOpenChange, session, billing }: {
         <label>Channel<select value={input.channel} onChange={(event) => edit({ channel: event.target.value as DealInput["channel"] })} disabled={pending}>
           {channels.map((channel) => <option key={channel}>{channel}</option>)}
         </select></label>
-        <button className="button ghost" type="button" onClick={() => edit({ originalText: sampleEmail })} disabled={pending}>
-          <FileText size={16} /> Use a sample offer
-        </button>
       </div>
       <label>Brand message<textarea rows={8} required minLength={30} maxLength={12_000}
         value={input.originalText} onChange={(event) => edit({ originalText: event.target.value })}

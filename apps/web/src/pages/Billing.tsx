@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Check, CreditCard, Sparkles } from "lucide-react";
-import { planPriceUsd } from "@talentforge/types";
+import { money } from "@talentforge/domain";
+import { planPriceUsd } from "@talentforge/types/constants";
 import type { Workspace } from "@talentforge/types";
 import { useSearchParams } from "react-router-dom";
 import { api, workspaceKey } from "../services/api";
@@ -48,7 +49,7 @@ export function BillingPage() {
     <PageTitle title="Billing" description="Manage your plan and see what’s included." />
     {checkout === "success" && billing.plan !== "lite" && <Notice>Waiting for Stripe to confirm your subscription. Refresh the status in a moment.</Notice>}
     {checkout === "canceled" && <Notice>Checkout was canceled. Your current plan remains active.</Notice>}
-    {error && <Notice error={error} />}
+    {error != null && <Notice error={error} />}
     <div className="billing-grid">
       <section className="panel detail-panel">
         <div className="panel-title"><div className="heading-with-icon"><span className="metric-icon violet"><CreditCard size={22} /></span><div><h2>Current plan</h2><p>{billing.plan === "lite" ? "TalentForge Lite" : "Free"}</p></div></div>
@@ -62,7 +63,7 @@ export function BillingPage() {
       </section>
       <section className="panel detail-panel lite-panel">
         <span className="metric-icon violet"><Sparkles size={22} /></span>
-        <h2>TalentForge Lite</h2><p className="lite-price"><strong>${"$"}{planPriceUsd}</strong> USD / month</p>
+        <h2>TalentForge Lite</h2><p className="lite-price"><strong>{money(planPriceUsd * 100)}</strong> USD / month</p>
         <ul className="lite-features"><li><Check size={16} /> More offer analyses</li><li><Check size={16} /> Standard and Upsell replies</li><li><Check size={16} /> Deal history and Brand Vault</li></ul>
         {billing.plan === "free" && (billing.mode === "unavailable"
           ? <Notice>Lite subscriptions are unavailable right now.</Notice>

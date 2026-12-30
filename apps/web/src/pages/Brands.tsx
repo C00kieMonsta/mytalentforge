@@ -61,7 +61,7 @@ function NotesForm({ brand }: { brand: Brand }) {
     <form className="form-stack" onSubmit={(event) => void save(event)}>
       <label>Notes<textarea value={notes} onChange={(event) => { setNotes(event.target.value); setSaved(false); }}
         maxLength={3_000} rows={7} placeholder="Contact name, email, or terms to remember…" disabled={pending} /></label>
-      {error && <Notice error={error} />}{saved && <Notice>Notes saved.</Notice>}
+      {error != null && <Notice error={error} />}{saved && <Notice>Notes saved.</Notice>}
       <button className="button" disabled={pending || notes.trim() === brand.notes}>{pending ? "Saving…" : "Save notes"}</button>
     </form>
   </section>;
