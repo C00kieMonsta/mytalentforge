@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: talentforge
+      POSTGRES_USER: talentforge
+      POSTGRES_PASSWORD: talentforge
+    ports:
+      - "127.0.0.1:5438:5432"
+    volumes:
+      - talentforge-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U talentforge -d talentforge"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  talentforge-db:

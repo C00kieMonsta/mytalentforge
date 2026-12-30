@@ -1,0 +1,25 @@
+{
+  "name": "mytalentforge",
+  "private": true,
+  "packageManager": "pnpm@10.20.0",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "build:packages": "pnpm --filter './packages/*' -r build",
+    "build": "pnpm build:packages && pnpm --filter './apps/*' -r build",
+    "type-check": "pnpm build:packages && pnpm --filter './apps/*' -r type-check",
+    "dev": "pnpm build:packages && concurrently -k -n auth,api,web,landing \"pnpm dev:auth\" \"pnpm dev:backend\" \"pnpm dev:web\" \"pnpm dev:landing\"",
+    "dev:auth": "firebase emulators:start --only auth --project demo-talentforge",
+    "dev:backend": "pnpm --filter @talentforge/backend dev",
+    "dev:web": "pnpm --filter @talentforge/web dev",
+    "dev:landing": "pnpm --filter @talentforge/landing dev",
+    "db:up": "docker compose up -d --wait db",
+    "db:migrate": "pnpm --filter @talentforge/db... -r build && pnpm --filter @talentforge/db migrate",
+    "test": "pnpm build:packages && node --test packages/domain/test/*.test.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "firebase-tools": "14.22.0",
+    "prettier": "^3.6.2",
+    "typescript": "~5.9.3"
+  }
+}

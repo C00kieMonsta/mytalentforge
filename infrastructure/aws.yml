@@ -1,0 +1,247 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: TalentForge MVP in one EC2 instance, with Cognito and private backup storage.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  PublicSubnetId:
+    Type: AWS::EC2::Subnet::Id
+  Hostname:
+    Type: String
+    Default: mytalentforge.ai
+    AllowedPattern: '[a-z0-9][a-z0-9.-]+\.[a-z]+'
+  UbuntuArmAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id
+
+Resources:
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: ReleaseExpiry
+            Prefix: releases/
+            Status: Enabled
+            ExpirationInDays: 3
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+          - Id: BackupExpiry
+            Prefix: backups/
+            Status: Enabled
+            ExpirationInDays: 14
+      Tags:
+        - Key: Project
+          Value: talentforge
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: TalentForgeRuntime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub ${ArtifactBucket.Arn}/releases/*
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${ArtifactBucket.Arn}/backups/*
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.amazon.nova-micro-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/amazon.nova-micro-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:us-east-2::foundation-model/amazon.nova-micro-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:us-west-2::foundation-model/amazon.nova-micro-v1:0
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  WebIngress:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Public HTTP and HTTPS. Administration uses SSM.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref UbuntuArmAmi
+      InstanceType: t4g.micro
+      IamInstanceProfile: !Ref InstanceProfile
+      CreditSpecification:
+        CPUCredits: standard
+      LaunchTemplate:
+        LaunchTemplateId: !Ref InstanceSettings
+        Version: !GetAtt InstanceSettings.LatestVersionNumber
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: true
+          DeviceIndex: "0"
+          SubnetId: !Ref PublicSubnetId
+          GroupSet: [!Ref WebIngress]
+      Tags:
+        - Key: Name
+          Value: TalentForge
+        - Key: Project
+          Value: talentforge
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -q
+          apt-get install -y --no-install-recommends caddy postgresql curl unzip ca-certificates xz-utils
+          systemctl stop caddy
+          if ! swapon --show=NAME --noheadings | grep -q '^/swapfile$'; then
+            fallocate -l 1G /swapfile
+            chmod 600 /swapfile
+            mkswap /swapfile
+            swapon /swapfile
+            echo '/swapfile none swap sw 0 0' >> /etc/fstab
+          fi
+          install -d /opt/talentforge
+          if ! id talentforge >/dev/null 2>&1; then
+            useradd --system --user-group --home-dir /opt/talentforge --shell /usr/sbin/nologin talentforge
+          fi
+          runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='talentforge'" | grep -qx 1 || runuser -u postgres -- createuser --no-createdb --no-createrole talentforge
+          runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='talentforge'" | grep -qx 1 || runuser -u postgres -- createdb -O talentforge talentforge
+          working=$(mktemp -d)
+          cd "$working"
+          curl -fsS --retry 4 https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep 'linux-arm64.tar.xz$' > node.sha
+          read -r hash release < node.sha
+          curl -fsS --retry 4 --remote-name "https://nodejs.org/dist/latest-v22.x/$release"
+          sha256sum --check node.sha
+          tar -xJf "$release" -C /usr/local --strip-components=1
+          curl -fsS --retry 4 https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip -o awscliv2.zip
+          unzip -q awscliv2.zip
+          ./aws/install
+          cd /
+          rm -rf "$working"
+          touch /opt/talentforge/host-ready
+
+  InstanceSettings:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs:
+              VolumeSize: 12
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: false
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Server
+      Tags:
+        - Key: Project
+          Value: talentforge
+
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: TalentForge
+      UserPoolTier: LITE
+      UsernameConfiguration:
+        CaseSensitive: false
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+      Schema:
+        - Name: name
+          AttributeDataType: String
+          Mutable: true
+          Required: true
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: TalentForge Web
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Sub "https://${Hostname}/app/auth/callback"]
+      LogoutURLs: [!Sub "https://${Hostname}/app/sign-in"]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Sub talentforge-${AWS::AccountId}
+      ManagedLoginVersion: 1
+      UserPoolId: !Ref UserPool
+
+Outputs:
+  PublicIp:
+    Value: !Ref Address
+  InstanceId:
+    Value: !Ref Server
+  ArtifactBucket:
+    Value: !Ref ArtifactBucket
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
+  AuthDomain:
+    Value: !Sub https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
+  Hostname:
+    Value: !Ref Hostname

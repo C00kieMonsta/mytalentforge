@@ -1,0 +1,35 @@
+{
+  "name": "@talentforge/backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "tsc -p tsconfig.json",
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1000.0",
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/swagger": "^11.2.1",
+    "@nestjs/throttler": "^6.5.0",
+    "@talentforge/db": "workspace:*",
+    "@talentforge/domain": "workspace:*",
+    "@talentforge/types": "workspace:*",
+    "aws-jwt-verify": "^5.2.1",
+    "drizzle-orm": "^0.45.2",
+    "firebase-admin": "^13.6.0",
+    "helmet": "^8.1.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "stripe": "^20.0.0",
+    "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@types/express": "^5.0.5",
+    "@types/node": "^22.15.0"
+  }
+}
